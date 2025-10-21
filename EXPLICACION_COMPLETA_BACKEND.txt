@@ -1,0 +1,554 @@
+# EXPLICACIÓN COMPLETA DEL BACKEND EDMY - SISTEMA DE TOURS DE RAFTING
+
+## 📋 ÍNDICE
+1. Arquitectura General del Proyecto
+2. Flujo de Datos y Lógica de Negocio
+3. Modelos de Base de Datos (models.py)
+4. Serializers - Transformación de Datos (serializers.py)
+5. Vistas y Endpoints (rafting_views.py)
+6. URLs y Enrutamiento (urls.py)
+7. Flujo Completo: Desde la Petición hasta la Respuesta
+8. Comandos de Gestión (Management Commands)
+9. Configuración del Proyecto (settings.py)
+
+---
+
+## 1. ARQUITECTURA GENERAL DEL PROYECTO
+
+### Estructura de Directorios:
+```
+Edmy-Backend/
+├── backend/           # Configuración principal de Django
+│   ├── settings.py    # Configuración global
+│   ├── urls.py        # URLs principales
+│   └── wsgi.py        # Servidor web
+├── tours/             # Aplicación principal de tours
+│   ├── models.py      # Definición de tablas de base de datos
+│   ├── serializers.py # Conversión entre objetos Python y JSON
+│   ├── rafting_views.py # Lógica de los endpoints de rafting
+│   ├── urls.py        # Definición de rutas de la API
+│   ├── admin.py       # Panel de administración
+│   └── management/    # Comandos personalizados
+├── db.sqlite3         # Base de datos (desarrollo)
+├── manage.py          # Herramienta de línea de comandos
+└── requirements.txt   # Dependencias del proyecto
+```
+
+### Tecnologías Utilizadas:
+- **Django 5.2.7**: Framework web principal
+- **Django REST Framework**: Para crear APIs REST
+- **MySQL**: Base de datos de producción
+- **SQLite**: Base de datos de desarrollo
+- **Python 3.13**: Lenguaje de programación
+
+---
+
+## 2. FLUJO DE DATOS Y LÓGICA DE NEGOCIO
+
+### Flujo Principal:
+```
+Cliente (Postman/Frontend) 
+    ↓ HTTP Request
+URLs (urls.py) 
+    ↓ Enrutamiento
+Vistas (rafting_views.py) 
+    ↓ Lógica de negocio
+Modelos (models.py) 
+    ↓ Consulta base de datos
+Base de Datos (MySQL/SQLite)
+    ↓ Datos
+Serializers (serializers.py) 
+    ↓ Conversión a JSON
+Cliente 
+    ↓ HTTP Response
+```
+
+### Tipos de Datos que Maneja:
+1. **Tours**: Información de los tours de rafting
+2. **Categorías**: Tipos de rafting (Beginner, Family, Extreme, etc.)
+3. **Horarios (Schedules)**: Fechas y horas disponibles para cada tour
+4. **Reservas (Bookings)**: Reservas realizadas por los clientes
+5. **Reviews**: Opiniones de clientes (opcional)
+
+---
+
+## 3. MODELOS DE BASE DE DATOS (models.py)
+
+### 3.1 Modelo Category (Categorías)
+```python
+# Representa los tipos de tours de rafting
+class Category(models.Model):
+    name = models.CharField(max_length=100)           # "White Water Rafting"
+    description = models.TextField()                  # Descripción de la categoría
+    image = models.URLField()                         # URL de imagen
+    is_active = models.BooleanField(default=True)     # Si está activa
+    created_at = models.DateTimeField(auto_now_add=True)
+```
+
+**¿Qué hace?**: Define los tipos de tours (Principiantes, Familiares, Extremos, etc.)
+
+### 3.2 Modelo Tour (Tours)
+```python
+# Representa un tour específico de rafting
+class Tour(models.Model):
+    # Información básica
+    title = models.CharField(max_length=200)          # "Beginner Rapids Adventure"
+    short_description = models.TextField(max_length=500)
+    description = models.TextField()                  # Descripción completa
+    category = models.ForeignKey(Category)            # Relación con categoría
+    
+    # Duración y participantes
+    duration_days = models.PositiveIntegerField()     # Duración en días
+    duration_hours = models.PositiveIntegerField()    # Duración en horas
+    max_participants = models.PositiveIntegerField()  # Máximo de personas
+    min_participants = models.PositiveIntegerField()  # Mínimo de personas
+    
+    # Ubicación
+    location = models.CharField(max_length=200)       # "Rio Aventura Canyon"
+    meeting_point = models.CharField(max_length=300)  # Punto de encuentro
+    
+    # Precios
+    price_adult = models.DecimalField()               # Precio adulto
+    price_child = models.DecimalField()               # Precio niño
+    price_senior = models.DecimalField()              # Precio adulto mayor
+    
+    # Información adicional
+    includes = models.JSONField()                     # Lista de lo incluido
+    not_includes = models.JSONField()                 # Lista de lo NO incluido
+    requirements = models.TextField()                 # Requisitos
+    difficulty = models.CharField()                   # Dificultad (easy, moderate, extreme)
+```
+
+**¿Qué hace?**: Define la información completa de cada tour de rafting.
+
+### 3.3 Modelo TourSchedule (Horarios)
+```python
+# Representa horarios específicos para cada tour
+class TourSchedule(models.Model):
+    tour = models.ForeignKey(Tour)                    # Relación con el tour
+    date = models.DateField()                         # Fecha del tour
+    start_time = models.TimeField()                   # Hora de inicio
+    end_time = models.TimeField()                     # Hora de fin
+    available_spots = models.PositiveIntegerField()   # Cupos disponibles
+    is_available = models.BooleanField(default=True)  # Si está disponible
+```
+
+**¿Qué hace?**: Define cuándo está disponible cada tour y cuántos cupos hay.
+
+### 3.4 Modelo Booking (Reservas)
+```python
+# Representa una reserva realizada
+class Booking(models.Model):
+    booking_id = models.CharField(unique=True)        # ID único "EDM130773335D"
+    tour_schedule = models.ForeignKey(TourSchedule)   # Horario reservado
+    
+    # Información del cliente
+    customer_name = models.CharField(max_length=200)  # Nombre del cliente
+    customer_email = models.EmailField()             # Email del cliente
+    customer_phone = models.CharField(max_length=20) # Teléfono
+    
+    # Participantes
+    adults = models.PositiveIntegerField(default=0)   # Número de adultos
+    children = models.PositiveIntegerField(default=0) # Número de niños
+    seniors = models.PositiveIntegerField(default=0)  # Número de adultos mayores
+    
+    # Precio y estado
+    total_price = models.DecimalField()               # Precio total calculado
+    status = models.CharField()                       # Estado: pending, confirmed, cancelled
+    special_requests = models.TextField()             # Solicitudes especiales
+```
+
+**¿Qué hace?**: Almacena todas las reservas realizadas por los clientes.
+
+---
+
+## 4. SERIALIZERS - TRANSFORMACIÓN DE DATOS (serializers.py)
+
+### ¿Qué son los Serializers?
+Los serializers convierten entre:
+- **Objetos Python** ↔ **JSON** (para las APIs)
+- **Datos de entrada** ↔ **Objetos de base de datos**
+
+### 4.1 SimpleBookingSerializer
+```python
+class SimpleBookingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Booking
+        fields = [
+            'tour_schedule_id', 'customer_name', 'customer_email',
+            'customer_phone', 'adults', 'children', 'seniors',
+            'special_requests'
+        ]
+    
+    def create(self, validated_data):
+        # Genera un booking_id único
+        booking_id = generate_booking_id()
+        
+        # Calcula el precio total
+        total_price = calculate_total_price(...)
+        
+        # Actualiza cupos disponibles
+        schedule.available_spots -= total_participants
+        
+        # Crea la reserva
+        return Booking.objects.create(**validated_data)
+```
+
+**¿Qué hace?**: 
+- Recibe datos JSON del cliente
+- Valida que los datos sean correctos
+- Calcula precios automáticamente
+- Actualiza la disponibilidad
+- Crea la reserva en la base de datos
+
+---
+
+## 5. VISTAS Y ENDPOINTS (rafting_views.py)
+
+### 5.1 available_tours() - Listar Tours
+```python
+@api_view(['GET'])
+def available_tours(request):
+    # 1. Obtiene todos los tours activos
+    tours = Tour.objects.filter(is_active=True)
+    
+    # 2. Para cada tour, busca el próximo horario disponible
+    for tour in tours:
+        next_schedule = TourSchedule.objects.filter(
+            tour=tour,
+            date__gte=timezone.now().date(),
+            is_available=True,
+            available_spots__gt=0
+        ).first()
+        
+        # 3. Prepara los datos para enviar
+        tour_data = {
+            'id': tour.id,
+            'title': tour.title,
+            'price_adult': tour.price_adult,
+            'next_available': next_schedule.date if next_schedule else None
+        }
+    
+    # 4. Devuelve la respuesta en JSON
+    return Response({'tours': tours_data})
+```
+
+**URL**: `GET /api/v1/rafting/tours/`
+**¿Qué hace?**: Lista todos los tours disponibles con su próximo horario.
+
+### 5.2 tour_availability() - Verificar Disponibilidad
+```python
+@api_view(['GET'])
+def tour_availability(request, tour_id):
+    # 1. Busca el tour por ID
+    try:
+        tour = Tour.objects.get(id=tour_id, is_active=True)
+    except Tour.DoesNotExist:
+        return Response({'error': 'Tour not found'}, status=404)
+    
+    # 2. Obtiene el número de participantes solicitados
+    participants = int(request.query_params.get('participants', 1))
+    
+    # 3. Busca horarios disponibles en los próximos 30 días
+    start_date = timezone.now().date()
+    end_date = start_date + timedelta(days=30)
+    
+    available_schedules = TourSchedule.objects.filter(
+        tour=tour,
+        date__range=[start_date, end_date],
+        is_available=True,
+        available_spots__gte=participants  # Suficientes cupos
+    )
+    
+    # 4. Devuelve los horarios disponibles
+    return Response({
+        'tour_id': tour.id,
+        'available_schedules': schedules_data
+    })
+```
+
+**URL**: `GET /api/v1/rafting/tours/{id}/availability/?participants=6`
+**¿Qué hace?**: Verifica qué horarios están disponibles para un tour específico.
+
+### 5.3 simulate_booking() - Crear Reserva
+```python
+@api_view(['POST'])
+def simulate_booking(request):
+    # 1. Valida los datos recibidos
+    serializer = SimpleBookingSerializer(data=request.data)
+    
+    if serializer.is_valid():
+        # 2. Crea la reserva
+        booking = serializer.save()
+        
+        # 3. Calcula el desglose de precios
+        pricing_breakdown = calculate_pricing(booking)
+        
+        # 4. Devuelve confirmación
+        return Response({
+            'success': True,
+            'booking_id': booking.booking_id,
+            'total_price': booking.total_price,
+            'pricing': pricing_breakdown
+        })
+    else:
+        # 5. Si hay errores, los devuelve
+        return Response(serializer.errors, status=400)
+```
+
+**URL**: `POST /api/v1/rafting/book/`
+**¿Qué hace?**: Crea una nueva reserva y devuelve la confirmación.
+
+### 5.4 booking_status() - Estado de Reserva
+```python
+@api_view(['GET'])
+def booking_status(request, booking_id):
+    # 1. Busca la reserva por ID
+    try:
+        booking = Booking.objects.get(booking_id=booking_id)
+    except Booking.DoesNotExist:
+        return Response({'error': 'Booking not found'}, status=404)
+    
+    # 2. Devuelve el estado actual
+    return Response({
+        'booking_id': booking.booking_id,
+        'status': booking.status,
+        'tour_title': booking.tour_schedule.tour.title,
+        'date': booking.tour_schedule.date,
+        'customer_name': booking.customer_name
+    })
+```
+
+**URL**: `GET /api/v1/rafting/booking/{booking_id}/`
+**¿Qué hace?**: Consulta el estado actual de una reserva.
+
+---
+
+## 6. URLs Y ENRUTAMIENTO (urls.py)
+
+### backend/urls.py (URLs principales)
+```python
+urlpatterns = [
+    path('admin/', admin.site.urls),           # Panel de administración
+    path('', include('tours.urls')),           # Incluye URLs de tours
+]
+```
+
+### tours/urls.py (URLs de la aplicación)
+```python
+from . import rafting_views
+
+urlpatterns = [
+    # APIs estándar de Django REST Framework
+    path('api/v1/', include(router.urls)),
+    
+    # APIs específicas de rafting (más simples)
+    path('api/v1/rafting/tours/', rafting_views.available_tours),
+    path('api/v1/rafting/tours/<int:tour_id>/availability/', rafting_views.tour_availability),
+    path('api/v1/rafting/book/', rafting_views.simulate_booking),
+    path('api/v1/rafting/booking/<str:booking_id>/', rafting_views.booking_status),
+]
+```
+
+**¿Cómo funciona el enrutamiento?**
+1. Django recibe una petición HTTP: `GET /api/v1/rafting/tours/6/availability/`
+2. Busca en `backend/urls.py` → encuentra `include('tours.urls')`
+3. Busca en `tours/urls.py` → encuentra el patrón que coincide
+4. Ejecuta la función `rafting_views.tour_availability`
+5. La función devuelve una respuesta JSON
+
+---
+
+## 7. FLUJO COMPLETO: DESDE LA PETICIÓN HASTA LA RESPUESTA
+
+### Ejemplo: Cliente solicita disponibilidad de un tour
+
+#### Paso 1: Cliente hace petición
+```
+GET http://localhost:8000/api/v1/rafting/tours/6/availability/?participants=4
+```
+
+#### Paso 2: Django enruta la petición
+- `backend/urls.py` → `tours/urls.py`
+- Encuentra patrón: `tours/<int:tour_id>/availability/`
+- Ejecuta: `rafting_views.tour_availability(request, tour_id=6)`
+
+#### Paso 3: Vista procesa la petición
+```python
+def tour_availability(request, tour_id):
+    # 1. Busca el tour en la base de datos
+    tour = Tour.objects.get(id=6)  # "Beginner Rapids Adventure"
+    
+    # 2. Obtiene parámetros de la URL
+    participants = 4  # Del query parameter ?participants=4
+    
+    # 3. Consulta horarios disponibles
+    schedules = TourSchedule.objects.filter(
+        tour=tour,
+        available_spots__gte=4  # Al menos 4 cupos
+    )
+    
+    # 4. Prepara respuesta
+    response_data = {
+        'tour_id': 6,
+        'tour_title': 'Beginner Rapids Adventure',
+        'available_schedules': [...]
+    }
+    
+    return Response(response_data)
+```
+
+#### Paso 4: Django devuelve respuesta JSON
+```json
+{
+    "tour_id": 6,
+    "tour_title": "Beginner Rapids Adventure",
+    "participants_requested": 4,
+    "available_schedules": [
+        {
+            "schedule_id": 314,
+            "date": "2025-10-21",
+            "start_time": "09:00:00",
+            "available_spots": 6,
+            "price_adult": 85.00
+        }
+    ]
+}
+```
+
+#### Paso 5: Cliente recibe respuesta
+El frontend/Postman recibe los datos y puede mostrarlos al usuario.
+
+---
+
+## 8. COMANDOS DE GESTIÓN (Management Commands)
+
+### load_rafting_data.py
+```python
+# Ubicación: tours/management/commands/load_rafting_data.py
+class Command(BaseCommand):
+    def handle(self, *args, **options):
+        # 1. Crea categorías de rafting
+        categories = ['White Water Rafting', 'Family Rafting', 'Extreme Rafting', 'Multi-Day Rafting']
+        
+        # 2. Crea 5 tours de ejemplo
+        tours_data = [
+            {
+                'title': 'Beginner Rapids Adventure',
+                'category': 'White Water Rafting',
+                'price_adult': 85.00,
+                # ... más datos
+            }
+        ]
+        
+        # 3. Para cada tour, crea horarios para 30 días
+        for tour in tours:
+            for day in range(30):
+                TourSchedule.objects.create(
+                    tour=tour,
+                    date=start_date + timedelta(days=day),
+                    start_time='09:00',
+                    available_spots=random.randint(4, 10)
+                )
+```
+
+**¿Cómo se ejecuta?**
+```bash
+python manage.py load_rafting_data
+```
+
+**¿Qué hace?**: Crea datos de ejemplo para probar la API.
+
+---
+
+## 9. CONFIGURACIÓN DEL PROYECTO (settings.py)
+
+### Configuraciones importantes:
+```python
+# Base de datos
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': 'edmy_db',
+        'USER': 'root',
+        'PASSWORD': 'password',
+        'HOST': 'localhost',
+        'PORT': '3306',
+    }
+}
+
+# Aplicaciones instaladas
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'rest_framework',      # Para APIs REST
+    'corsheaders',         # Para permitir peticiones desde frontend
+    'tours',               # Nuestra aplicación
+]
+
+# Configuración de CORS (permite peticiones desde frontend)
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:3000",  # React/Next.js
+    "http://127.0.0.1:3000",
+]
+
+# Configuración de Django REST Framework
+REST_FRAMEWORK = {
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20
+}
+```
+
+---
+
+## 10. RESUMEN DE FUNCIONAMIENTO
+
+### ¿Cómo funciona todo junto?
+
+1. **Inicio del servidor**: `python manage.py runserver`
+   - Django carga la configuración de `settings.py`
+   - Conecta a la base de datos MySQL
+   - Carga todas las URLs definidas
+
+2. **Cliente hace petición**: 
+   - Postman/Frontend envía HTTP request
+   - Ejemplo: `GET /api/v1/rafting/tours/`
+
+3. **Enrutamiento**:
+   - Django busca la URL en `urls.py`
+   - Encuentra la vista correspondiente
+   - Ejecuta la función Python
+
+4. **Procesamiento**:
+   - La vista consulta la base de datos usando los modelos
+   - Aplica lógica de negocio (cálculos, validaciones)
+   - Prepara los datos para enviar
+
+5. **Serialización**:
+   - Los serializers convierten objetos Python a JSON
+   - Aplican validaciones adicionales
+
+6. **Respuesta**:
+   - Django envía respuesta HTTP con JSON
+   - Cliente recibe y procesa los datos
+
+### Ventajas de esta arquitectura:
+- **Separación de responsabilidades**: Cada archivo tiene una función específica
+- **Reutilizable**: Los modelos y serializers se pueden usar en múltiples vistas
+- **Escalable**: Fácil agregar nuevos endpoints o modificar existentes
+- **Mantenible**: Código organizado y fácil de entender
+
+### Flujo de datos típico:
+```
+Frontend → URLs → Vistas → Modelos → Base de Datos
+    ↑                                      ↓
+Respuesta JSON ← Serializers ← Datos Python
+```
+
+Este sistema permite manejar eficientemente:
+- Listado de tours
+- Verificación de disponibilidad
+- Creación de reservas
+- Consulta de estados
+- Gestión de precios y participantes
+
+¿Hay alguna parte específica que te gustaría que explique con más detalle?
